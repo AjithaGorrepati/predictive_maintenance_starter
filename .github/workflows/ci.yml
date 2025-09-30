@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      PYTHONPATH: .   # so "from src..." works
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Cache pip
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-py311-pip-${{ hashFiles('**/requirements*.txt') }}
+          restore-keys: |
+            ${{ runner.os }}-py311-pip-
+
+      # If your requirements-311.txt includes apache-airflow, comment the grep -v line below.
+      - name: Install dependencies
+        run: |
+          python -m pip install -U pip setuptools wheel
+          if [ -f requirements-311.txt ]; then grep -v '^apache-airflow' requirements-311.txt > /tmp/reqs.txt; pip install -r /tmp/reqs.txt || pip install -r requirements-311.txt; fi
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+          pip install pytest
+
+      - name: Run tests
+        run: pytest -q
