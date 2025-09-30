@@ -1,0 +1,22 @@
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Virtual env
+.venv/
+
+# OS
+.DS_Store
+
+# Data / artifacts (rebuildable)
+data/
+payload.json
+*.npy
+*.csv
+*.pt
+*.json
+
+# Notebooks
+*.ipynb_checkpoints/
