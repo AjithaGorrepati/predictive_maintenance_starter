@@ -1,0 +1,46 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pm-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: pm-api
+  template:
+    metadata:
+      labels:
+        app: pm-api
+    spec:
+      containers:
+      - name: pm-api
+        image: pm-api:latest # Replace with registry/image:tag
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8000
+        volumeMounts:
+        - name: model-storage
+          mountPath: /app/data/models
+      volumes:
+      - name: model-storage
+        emptyDir: {}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pm-train
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: pm-train
+  template:
+    metadata:
+      labels:
+        app: pm-train
+    spec:
+      restartPolicy: Always
+      containers:
+      - name: pm-train
+        image: pm-train:latest # Replace with registry/image:tag
+        imagePullPolicy: IfNotPresent

@@ -1,0 +1,7 @@
+FROM python:3.11-slim
+WORKDIR /app
+COPY requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
+COPY . .
+# Example default: generate -> features -> train
+CMD bash -lc "python src/ingest/simulate_sensor_stream.py --out data/raw/sensors.csv --seconds 600 && python src/features/build_features.py --in data/raw/sensors.csv --out data/interim/windows.npy --window 60 --stride 10 && python src/models/train.py --windows data/interim/windows.npy --epochs 3"

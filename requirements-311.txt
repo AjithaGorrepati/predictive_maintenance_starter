@@ -1,0 +1,10 @@
+fastapi==0.115.0
+uvicorn==0.30.6
+pydantic==2.8.2
+numpy==2.1.1
+pandas==2.2.2
+scikit-learn==1.5.1
+apache-airflow==2.9.3
+python-dateutil==2.9.0.post0
+# Install torch separately per platform:
+#   pip install torch==2.3.1 --index-url https://download.pytorch.org/whl/cpu

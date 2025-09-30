@@ -1,0 +1,91 @@
+# ===== Predictive Maintenance Makefile (TAB recipes) =====
+SHELL := /bin/zsh
+.SHELLFLAGS := -ec
+
+# Python & runtime
+PY ?= python3
+UVICORN ?= uvicorn
+WINLEN ?= 60
+STRIDE ?= 10
+SECONDS ?= 120
+PORT ?= 8000
+
+VENV := .venv
+REQ  := requirements-311.txt
+
+define ensure_venv
+@test -d $(VENV) || ($(PY) -m venv $(VENV))
+endef
+
+# ---- Setup --------------------------------------------------------------
+
+venv: ## Create Python 3.11 virtualenv
+\t$(PY) -m venv $(VENV)
+
+deps: ## Install deps (PyTorch CPU + project)
+\t$(call ensure_venv)
+\t. $(VENV)/bin/activate && $(PY) -m pip install --upgrade pip setuptools wheel
+\t. $(VENV)/bin/activate && $(PY) -m pip install -r $(REQ)
+
+# ---- Pipeline steps -----------------------------------------------------
+
+simulate: ## Generate synthetic data CSV
+\t$(call ensure_venv)
+\t. $(VENV)/bin/activate && $(PY) -m src.ingest.simulate_sensor_stream --out data/raw/sensors.csv --seconds $(SECONDS)
+\t@echo \"✅ wrote data/raw/sensors.csv\"
+
+features: ## Build sliding windows (NPY)
+\t$(call ensure_venv)
+\t. $(VENV)/bin/activate && $(PY) -m src.features.build_features --in data/raw/sensors.csv --out data/interim/windows.npy --window $(WINLEN) --stride $(STRIDE)
+\t@echo \"✅ wrote data/interim/windows.npy\"
+
+train: ## Train the LSTM autoencoder
+\t$(call ensure_venv)
+\t. $(VENV)/bin/activate && $(PY) -m src.models.train --windows data/interim/windows.npy --epochs 5 --out data/models/autoencoder.pt
+\t@echo \"✅ model at data/models/autoencoder.pt\"
+
+infer: ## Batch inference → anomaly_scores.csv
+\t$(call ensure_venv)
+\t. $(VENV)/bin/activate && $(PY) -m src.models.infer --in data/raw/sensors.csv --model data/models/autoencoder.pt --threshold data/models/threshold.json --out data/interim/anomaly_scores.csv
+\t@echo \"✅ wrote data/interim/anomaly_scores.csv\"
+
+payload: ## Build payload.json (last 60 CSV values)
+\t$(call ensure_venv)
+\t. $(VENV)/bin/activate && $(PY) -c "import pandas as pd, json; \
+df=pd.read_csv('data/raw/sensors.csv'); \
+vals=df.iloc[-60:,1].astype(float).tolist(); \
+json.dump({'values':vals}, open('payload.json','w')); \
+print('payload length:', len(vals))"
+\t@echo \"✅ wrote payload.json\"
+
+# ---- API ----------------------------------------------------------------
+
+api: ## Start FastAPI server (Ctrl+C to stop)
+\t$(call ensure_venv)
+\t. $(VENV)/bin/activate && $(UVICORN) src.api.main:app --reload --port $(PORT)
+
+call: ## Call API /predict with payload.json
+\t$(call ensure_venv)
+\tcurl -s -X POST http://127.0.0.1:$(PORT)/predict \
+\t  -H \"Content-Type: application/json\" \
+\t  --data-binary @payload.json | jq .
+
+# ---- End-to-end ---------------------------------------------------------
+
+e2e: ## simulate→features→train→infer→start API→call /predict
+\t$(call ensure_venv)
+\t. $(VENV)/bin/activate && $(PY) -m scripts.e2e_test
+
+# ---- Housekeeping -------------------------------------------------------
+
+clean: ## Remove generated artifacts
+\trm -f payload.json
+\trm -f data/interim/anomaly_scores.csv data/interim/windows.npy
+\trm -f data/models/autoencoder.pt data/models/threshold.json
+\t@echo \"✅ cleaned artifacts\"
+
+.PHONY: help venv deps simulate features train infer payload call api e2e clean
+
+help: ## Show this help
+\t@echo \"Usage: make <target>\\n\"
+\t@grep -E '^[a-zA-Z0-9_-]+:.*##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = \":.*##\"}; {printf \"%-16s %s\\n\", $$1, $$2}'
